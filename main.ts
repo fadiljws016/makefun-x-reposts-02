@@ -19,7 +19,7 @@
 // Local run, mirroring the grader's environment variables:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const botDir = process.env.MAKEFUN_BOT_DIR ?? '/bot';
@@ -42,4 +42,28 @@ if (size === 0) {
   process.exit(1);
 }
 
+// Validate before handing the list over: POSTS.json must parse as JSON and
+// name at least one post, as an object with a "posts" array of X post
+// addresses. A malformed list fails here with a clear message instead of
+// being copied through for the grader to trip over.
+let parsed: unknown;
+try {
+  parsed = JSON.parse(readFileSync(sourcePath, 'utf8'));
+} catch {
+  console.error('POSTS.json is not valid JSON; nothing to hand in.');
+  process.exit(1);
+}
+const posts = (parsed as { posts?: unknown }).posts;
+if (!Array.isArray(posts) || posts.length === 0) {
+  console.error('POSTS.json must hold a non-empty "posts" array.');
+  process.exit(1);
+}
+for (const post of posts) {
+  if (typeof post !== 'string' || !/^https:\/\/x\.com\/[^/]+\/status\/\d+$/.test(post)) {
+    console.error(`POSTS.json names something that is not an X post address: ${String(post)}`);
+    process.exit(1);
+  }
+}
+
 copyFileSync(sourcePath, targetPath);
+console.log(`POSTS.json handed over: ${posts.length} post(s), ${size} bytes.`);
